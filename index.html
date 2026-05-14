@@ -208,7 +208,7 @@ footer.note {
 <div class="kpis" id="kpis"></div>
 
 <div class="controls">
-  <input type="text" id="search" placeholder="Search title, issuer, notes…">
+  <input type="text" id="search" placeholder="Search title, issuer, notes, next action…">
   <select id="filter-status">
     <option value="">All statuses</option>
     <option>NEW</option><option>TRIAGE</option><option>ACTIVE</option>
@@ -218,6 +218,13 @@ footer.note {
   <select id="filter-fit">
     <option value="">All fits</option>
     <option>GO</option><option>MAYBE</option><option>NO-GO</option>
+  </select>
+  <select id="filter-action">
+    <option value="">All actions</option>
+    <option value="overdue">Action overdue</option>
+    <option value="today">Action today</option>
+    <option value="week">Action this week</option>
+    <option value="month">Action this month</option>
   </select>
 </div>
 
@@ -230,6 +237,7 @@ footer.note {
   <thead>
     <tr>
       <th data-k="title">Opportunity</th>
+      <th data-k="next_action_date">Next Action</th>
       <th data-k="deadline">Deadline</th>
       <th data-k="value">Est. value</th>
       <th data-k="fit">Fit</th>
@@ -248,6 +256,7 @@ footer.note {
   <thead>
     <tr>
       <th data-k="title">Opportunity</th>
+      <th data-k="next_action_date">Next Action</th>
       <th data-k="deadline">Deadline</th>
       <th data-k="value">Est. value</th>
       <th data-k="fit">Fit</th>
@@ -266,6 +275,7 @@ footer.note {
   <thead>
     <tr>
       <th data-k="title">Opportunity</th>
+      <th data-k="next_action_date">Next Action</th>
       <th data-k="deadline">Next cycle</th>
       <th data-k="value">Est. value</th>
       <th data-k="fit">Fit</th>
@@ -287,7 +297,7 @@ footer.note {
 const STORAGE_URL = "ejc-pipeline-csv-url";
 const STORAGE_SHEET_URL = "ejc-pipeline-sheet-url";
 let state = [];
-let sortKey = "deadline";
+let sortKey = "next_action_date";
 let sortDir = 1;
 
 const TODAY = new Date();
@@ -370,6 +380,23 @@ function fmtDeadline(o) {
   const lbl = d < 0 ? `${Math.abs(d)}d past` : `${d}d`;
   return `<span class="urg ${cls}">${o.deadline}</span><div style="font-size:11px;color:#4A5C64">${lbl}${o.rolling ? " · rolling" : ""}</div>`;
 }
+function fmtNextAction(o) {
+  const txt = o.next_action || "";
+  const dt = o.next_action_date || "";
+  if (!txt && !dt) return `<span class="urg urg-grey">—</span>`;
+  const d = daysUntil(dt);
+  let cls = "urg-grey", lbl = dt;
+  if (d !== null) {
+    cls = urgencyClass(d);
+    lbl = d === 0 ? "TODAY" : (d < 0 ? `${Math.abs(d)}d overdue` : `${d}d`);
+  }
+  const trimmed = txt.length > 80 ? txt.substring(0, 78) + "…" : txt;
+  return `<div style="font-size:12px;color:#1A2A30;line-height:1.35;">${escapeHtml(trimmed)}</div>` +
+         (dt ? `<div style="font-size:11px;margin-top:3px;"><span class="urg ${cls}">${escapeHtml(lbl)}</span><span style="color:#4A5C64"> · ${escapeHtml(dt)}</span></div>` : "");
+}
+function actionDays(o) {
+  return daysUntil(o.next_action_date || "");
+}
 function statusKey(s) { return (s||"").replace("-",""); }
 function escapeHtml(s) {
   return (s||"").toString()
@@ -386,6 +413,16 @@ function renderKpis() {
   const submitted = state.filter(o => o.status === "SUBMITTED").length;
   const goPipe = state.filter(o => ["NEW","TRIAGE","ACTIVE","BLOCKED"].includes(o.status))
                       .reduce((a,o) => a + (o.value||0), 0);
+  // Action this week = next_action_date within 0-7 days
+  const actionThisWeek = state.filter(o => {
+    const d = actionDays(o);
+    return d !== null && d >= 0 && d <= 7;
+  }).length;
+  // Overdue actions
+  const overdueActions = state.filter(o => {
+    const d = actionDays(o);
+    return d !== null && d < 0;
+  }).length;
   let urgent = "—";
   const sortedDirect = direct
     .map(o => ({ o, d: daysUntil(o.deadline) }))
@@ -393,11 +430,12 @@ function renderKpis() {
     .sort((a,b) => a.d - b.d);
   if (sortedDirect.length) urgent = `${sortedDirect[0].d}d`;
   el.innerHTML = `
+    <div class="kpi accent"><div class="label">Action this week</div><div class="val">${actionThisWeek}</div></div>
+    ${overdueActions > 0 ? `<div class="kpi warn"><div class="label">Action overdue</div><div class="val">${overdueActions}</div></div>` : ""}
     <div class="kpi"><div class="label">Direct Response</div><div class="val">${direct.length}</div></div>
     <div class="kpi"><div class="label">Active</div><div class="val">${active}</div></div>
     <div class="kpi warn"><div class="label">Blocked</div><div class="val">${blocked}</div></div>
-    <div class="kpi"><div class="label">Submitted</div><div class="val">${submitted}</div></div>
-    <div class="kpi accent"><div class="label">Most urgent</div><div class="val">${urgent}</div></div>
+    <div class="kpi"><div class="label">Most urgent</div><div class="val">${urgent}</div></div>
     <div class="kpi"><div class="label">$ in pipeline</div><div class="val">${fmtMoney(goPipe)}</div></div>
   `;
 }
@@ -406,19 +444,33 @@ function renderRows() {
   const q = document.getElementById("search").value.toLowerCase();
   const fs = document.getElementById("filter-status").value;
   const ff = document.getElementById("filter-fit").value;
+  const fa = document.getElementById("filter-action").value;
 
   ["direct","partner","watch"].forEach(lane => {
     const tbody = document.getElementById("rows-" + lane);
     let list = state.filter(o => o.lane === lane);
     if (q) list = list.filter(o =>
-      ((o.title||"")+(o.issuer||"")+(o.notes||"")+(o.why||"")).toLowerCase().includes(q));
+      ((o.title||"")+(o.issuer||"")+(o.notes||"")+(o.why||"")+(o.next_action||"")).toLowerCase().includes(q));
     if (fs) list = list.filter(o => o.status === fs);
     if (ff) list = list.filter(o => o.fit === ff);
+    if (fa) list = list.filter(o => {
+      const d = actionDays(o);
+      if (d === null) return false;
+      if (fa === "overdue") return d < 0;
+      if (fa === "today") return d === 0;
+      if (fa === "week") return d >= 0 && d <= 7;
+      if (fa === "month") return d >= 0 && d <= 30;
+      return true;
+    });
 
     list.sort((a,b) => {
       let av, bv;
       if (sortKey === "deadline") {
         av = daysUntil(a.deadline); bv = daysUntil(b.deadline);
+        av = av === null ? 99999 : av;
+        bv = bv === null ? 99999 : bv;
+      } else if (sortKey === "next_action_date") {
+        av = actionDays(a); bv = actionDays(b);
         av = av === null ? 99999 : av;
         bv = bv === null ? 99999 : bv;
       } else if (sortKey === "value") {
@@ -438,21 +490,26 @@ function renderRows() {
           <div class="title-cell">${escapeHtml(o.title)}</div>
           <div class="issuer">${escapeHtml(o.issuer)}</div>
         </td>
+        <td>${fmtNextAction(o)}</td>
         <td>${fmtDeadline(o)}</td>
         <td>${fmtMoney(o.value)}</td>
         <td><span class="fit-pill fit-${o.fit==='NO-GO'?'NOGO':o.fit}">${escapeHtml(o.fit)}</span></td>
         <td><span class="status-pill s-${statusKey(o.status)}">${escapeHtml(o.status)}</span></td>
       </tr>
       <tr class="detail" data-id="${escapeHtml(o.id)}-d" style="display:none">
-        <td colspan="5">
+        <td colspan="6">
           <div class="grid">
             <div>
-              <h4>Why it fits / next action</h4>
+              <h4>Next action</h4>
+              <p>${escapeHtml(o.next_action || "—")} ${o.next_action_date ? `<span style="color:#4A5C64;font-size:12px;">· by ${escapeHtml(o.next_action_date)}</span>` : ""}</p>
+              <h4>Why it fits</h4>
               <p>${escapeHtml(o.why||"—")}</p>
               <h4>Confidence</h4>
               <p>${escapeHtml(o.confidence||"—")}</p>
             </div>
             <div>
+              <h4>Proposal status</h4>
+              <p>${escapeHtml(o.proposal_status || "—")}${o.contract_value ? ` · Contract value: ${fmtMoney(parseInt(o.contract_value, 10) || 0)}` : ""}</p>
               <h4>Source</h4>
               <p>${o.url ? `<a href="${escapeHtml(o.url)}" target="_blank" rel="noopener">${escapeHtml(o.url)}</a>` : "—"}</p>
               <h4>Notes</h4>
@@ -546,6 +603,7 @@ document.addEventListener("click", e => {
 document.getElementById("search").addEventListener("input", renderRows);
 document.getElementById("filter-status").addEventListener("change", renderRows);
 document.getElementById("filter-fit").addEventListener("change", renderRows);
+document.getElementById("filter-action").addEventListener("change", renderRows);
 
 // ============ INIT ============
 loadData();
