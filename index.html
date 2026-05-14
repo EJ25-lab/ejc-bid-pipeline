@@ -1,0 +1,554 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EJC Bid Pipeline</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;900&display=swap" rel="stylesheet">
+<style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: 'Poppins', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background: #F9FAFB;
+  color: #1A2A30;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.wrap { max-width: 1200px; margin: 0 auto; padding: 18px 20px 40px; }
+header.bar {
+  display: flex; align-items: baseline; justify-content: space-between;
+  border-bottom: 2px solid #1ABCB0; padding-bottom: 10px; margin-bottom: 18px;
+  flex-wrap: wrap; gap: 8px;
+}
+header.bar h1 {
+  margin: 0; font-size: 22px; font-weight: 700; color: #0D6B64;
+  letter-spacing: -0.01em;
+}
+header.bar .sub { color: #4A5C64; font-size: 12px; }
+header.bar .right { display: flex; gap: 8px; align-items: center; }
+.kpis {
+  display: grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr));
+  gap: 10px; margin-bottom: 18px;
+}
+.kpi { background: #fff; border: 1px solid #E8EAEA; border-radius: 8px; padding: 12px 14px; }
+.kpi .label { font-size: 11px; color: #4A5C64; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; }
+.kpi .val { font-size: 22px; font-weight: 700; color: #0D6B64; margin-top: 2px; }
+.kpi.accent .val { color: #F28C38; }
+.kpi.warn .val { color: #b3261e; }
+
+.section-head {
+  display: flex; align-items: center; gap: 8px;
+  margin: 24px 0 8px; padding-bottom: 4px;
+  border-bottom: 1px solid #E8EAEA;
+}
+.section-head h2 {
+  margin: 0; font-size: 13px; text-transform: uppercase; letter-spacing: 0.06em;
+  color: #0D6B64; font-weight: 700;
+}
+.section-head .count {
+  font-size: 11px; color: #4A5C64; background: #E0F7F5;
+  padding: 2px 8px; border-radius: 999px; font-weight: 700;
+}
+.section-head .desc { font-size: 11px; color: #4A5C64; flex: 1; text-align: right; }
+
+.controls { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; align-items: center; }
+.controls input[type=text], .controls select {
+  padding: 6px 10px; border: 1px solid #E8EAEA; border-radius: 6px;
+  background: #fff; font: inherit; color: inherit;
+}
+.controls input[type=text] { min-width: 220px; }
+.controls .spacer { flex: 1; }
+.btn {
+  background: #1ABCB0; color: #fff; border: 0; padding: 7px 14px;
+  border-radius: 6px; font-weight: 700; cursor: pointer; font: inherit;
+}
+.btn:hover { background: #148F86; }
+.btn.ghost { background: #fff; color: #0D6B64; border: 1px solid #1ABCB0; }
+.btn.ghost:hover { background: #E0F7F5; }
+.btn.dark { background: #0B1215; color: #fff; }
+.btn.dark:hover { background: #141E23; }
+
+table.pipe { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid #E8EAEA; border-radius: 8px; overflow: hidden; }
+table.pipe th, table.pipe td { padding: 10px 12px; text-align: left; border-bottom: 1px solid #E8EAEA; vertical-align: top; }
+table.pipe thead th { background: #E0F7F5; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #0D6B64; font-weight: 700; cursor: pointer; user-select: none; }
+table.pipe thead th .arrow { color: #F28C38; margin-left: 4px; font-size: 10px; }
+table.pipe tbody tr.summary { cursor: pointer; }
+table.pipe tbody tr.summary:hover { background: #F9FAFB; }
+table.pipe tbody tr.detail td { background: #F9FAFB; padding: 14px 18px; border-top: 0; border-bottom: 2px solid #E8EAEA; font-size: 13px; }
+table.pipe tr.detail .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 24px; }
+table.pipe tr.detail h4 { margin: 0 0 4px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; color: #4A5C64; font-weight: 700; }
+table.pipe tr.detail p { margin: 0 0 8px 0; }
+table.pipe tr.detail a { color: #0D6B64; word-break: break-all; }
+
+.status-pill { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; }
+.s-NEW       { background: #F9FAFB; color: #4A5C64; }
+.s-TRIAGE    { background: #FEF3E8; color: #D4721E; }
+.s-ACTIVE    { background: #E0F7F5; color: #0D6B64; }
+.s-BLOCKED   { background: #FEF3E8; color: #b3261e; }
+.s-SUBMITTED { background: #E8F9F0; color: #1FA66E; }
+.s-WON       { background: #34C78A; color: #fff; }
+.s-LOST      { background: #E8EAEA; color: #4A5C64; }
+.s-NOBID     { background: #F0EEFF; color: #6D5CE6; }
+.s-FUTURE    { background: #E0F7F5; color: #148F86; }
+
+.fit-pill { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 4px; white-space: nowrap; }
+.fit-GO    { background: #E8F9F0; color: #1FA66E; }
+.fit-MAYBE { background: #FEF3E8; color: #D4721E; }
+.fit-NOGO  { background: #FEE; color: #b3261e; }
+
+.urg { font-weight: 700; }
+.urg-red    { color: #b3261e; }
+.urg-amber  { color: #D4721E; }
+.urg-green  { color: #1FA66E; }
+.urg-grey   { color: #4A5C64; }
+
+.title-cell { font-weight: 600; color: #0D6B64; }
+.issuer { color: #4A5C64; font-size: 12px; }
+
+.banner {
+  background: #0B1215; color: #fff; padding: 12px 16px; border-radius: 8px;
+  margin-bottom: 16px; border-left: 4px solid #1ABCB0;
+}
+.banner .lbl { font-size: 10px; color: #1ABCB0; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; }
+.banner .msg { font-size: 13px; margin-top: 2px; }
+
+.setup-overlay {
+  position: fixed; inset: 0; background: rgba(11,18,21,0.6); z-index: 100;
+  display: flex; align-items: center; justify-content: center;
+}
+.setup-overlay.hide { display: none; }
+.setup-card {
+  background: #fff; border-radius: 10px; padding: 28px; width: min(540px, 92vw);
+  border-top: 6px solid #1ABCB0;
+}
+.setup-card h2 { margin: 0 0 12px; color: #0D6B64; font-size: 18px; }
+.setup-card p { margin: 0 0 14px; font-size: 13px; color: #4A5C64; }
+.setup-card label { display: block; font-size: 11px; color: #4A5C64; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+.setup-card input { width: 100%; padding: 8px 10px; border: 1px solid #E8EAEA; border-radius: 6px; font: inherit; margin-bottom: 12px; }
+.setup-card .actions { display: flex; gap: 8px; justify-content: flex-end; }
+.setup-card ol { padding-left: 18px; font-size: 12px; color: #4A5C64; margin: 0 0 14px; }
+.setup-card ol li { margin-bottom: 6px; }
+
+.toast {
+  position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%);
+  background: #0B1215; color: #fff; padding: 10px 18px; border-radius: 6px;
+  font-size: 12px; opacity: 0; transition: opacity 0.2s; pointer-events: none;
+  z-index: 200;
+}
+.toast.show { opacity: 1; }
+
+.error-banner {
+  background: #FEF3E8; border-left: 4px solid #F28C38; padding: 12px 16px;
+  border-radius: 6px; margin-bottom: 12px; font-size: 13px; color: #D4721E;
+}
+.error-banner b { color: #b3261e; }
+
+footer.note {
+  margin-top: 20px; font-size: 11px; color: #4A5C64;
+  border-top: 1px solid #E8EAEA; padding-top: 12px;
+}
+.legend { font-size: 11px; color: #4A5C64; }
+
+@media (max-width: 600px) {
+  .wrap { padding: 12px; }
+  header.bar h1 { font-size: 18px; }
+  table.pipe th, table.pipe td { padding: 6px 8px; font-size: 12px; }
+  table.pipe tr.detail .grid { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+
+<!-- First-run setup overlay -->
+<div class="setup-overlay hide" id="setup-overlay">
+  <div class="setup-card">
+    <h2>One-time setup</h2>
+    <p>Paste your Google Sheet's <b>published CSV URL</b> here. Saved locally in this browser.</p>
+    <ol>
+      <li>Open your Google Sheet → File → Share → <b>Publish to web</b></li>
+      <li>Choose: <b>Entire document</b> · Format: <b>Comma-separated values (.csv)</b></li>
+      <li>Click <b>Publish</b> → copy the URL it gives you</li>
+      <li>Paste below</li>
+    </ol>
+    <label>CSV URL</label>
+    <input type="text" id="setup-url" placeholder="https://docs.google.com/spreadsheets/d/.../pub?output=csv">
+    <div class="actions">
+      <button class="btn" id="setup-save">Save and load</button>
+    </div>
+  </div>
+</div>
+
+<div class="wrap">
+
+<header class="bar">
+  <div>
+    <h1>EJC Bid Pipeline</h1>
+    <div class="sub" id="last-updated">Solo operator · productized deployment · live data from Google Sheets</div>
+  </div>
+  <div class="right">
+    <button class="btn ghost" id="edit-sheet-btn" title="Open the source Google Sheet to edit">Edit Sheet</button>
+    <button class="btn" id="refresh-btn" title="Re-fetch latest data from Sheet">Refresh</button>
+    <button class="btn dark" id="settings-btn" title="Change CSV URL">⚙</button>
+  </div>
+</header>
+
+<div class="legend" style="margin-bottom: 10px;">
+  <span class="urg urg-red">●</span> &lt;7 days
+  &nbsp; <span class="urg urg-amber">●</span> &lt;30 days
+  &nbsp; <span class="urg urg-green">●</span> 30+ days
+  &nbsp; <span class="urg urg-grey">●</span> rolling
+</div>
+
+<div id="error-area"></div>
+
+<div class="kpis" id="kpis"></div>
+
+<div class="controls">
+  <input type="text" id="search" placeholder="Search title, issuer, notes…">
+  <select id="filter-status">
+    <option value="">All statuses</option>
+    <option>NEW</option><option>TRIAGE</option><option>ACTIVE</option>
+    <option>BLOCKED</option><option>SUBMITTED</option><option>WON</option>
+    <option>LOST</option><option>NO-BID</option><option>FUTURE</option>
+  </select>
+  <select id="filter-fit">
+    <option value="">All fits</option>
+    <option>GO</option><option>MAYBE</option><option>NO-GO</option>
+  </select>
+</div>
+
+<div class="section-head">
+  <h2>Direct Response — Solo Fit</h2>
+  <span class="count" id="count-direct">0</span>
+  <span class="desc">Apply as solo prime, today</span>
+</div>
+<table class="pipe">
+  <thead>
+    <tr>
+      <th data-k="title">Opportunity</th>
+      <th data-k="deadline">Deadline</th>
+      <th data-k="value">Est. value</th>
+      <th data-k="fit">Fit</th>
+      <th data-k="status">Status</th>
+    </tr>
+  </thead>
+  <tbody id="rows-direct"></tbody>
+</table>
+
+<div class="section-head">
+  <h2>Partner Plays — Outreach to Funded Districts</h2>
+  <span class="count" id="count-partner">0</span>
+  <span class="desc">Districts get funded; you outreach to be hired</span>
+</div>
+<table class="pipe">
+  <thead>
+    <tr>
+      <th data-k="title">Opportunity</th>
+      <th data-k="deadline">Deadline</th>
+      <th data-k="value">Est. value</th>
+      <th data-k="fit">Fit</th>
+      <th data-k="status">Status</th>
+    </tr>
+  </thead>
+  <tbody id="rows-partner"></tbody>
+</table>
+
+<div class="section-head">
+  <h2>Watchlist — 2027 Cycles &amp; Recurring</h2>
+  <span class="count" id="count-watch">0</span>
+  <span class="desc">Closed for now; track for next cycle</span>
+</div>
+<table class="pipe">
+  <thead>
+    <tr>
+      <th data-k="title">Opportunity</th>
+      <th data-k="deadline">Next cycle</th>
+      <th data-k="value">Est. value</th>
+      <th data-k="fit">Fit</th>
+      <th data-k="status">Status</th>
+    </tr>
+  </thead>
+  <tbody id="rows-watch"></tbody>
+</table>
+
+<footer class="note">
+  Read-only dashboard. Edits live in your private Google Sheet — click <b>Edit Sheet</b> to open it. Click <b>Refresh</b> to pull the latest after editing. CSV URL is stored locally in this browser only.
+</footer>
+
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const STORAGE_URL = "ejc-pipeline-csv-url";
+const STORAGE_SHEET_URL = "ejc-pipeline-sheet-url";
+let state = [];
+let sortKey = "deadline";
+let sortDir = 1;
+
+const TODAY = new Date();
+TODAY.setHours(0,0,0,0);
+
+// ============ FETCH ============
+async function loadData() {
+  const url = localStorage.getItem(STORAGE_URL);
+  if (!url) { showSetup(true); return; }
+  showSetup(false);
+  showError("");
+  try {
+    const r = await fetch(url, { cache: "no-store" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const text = await r.text();
+    state = parseCSV(text);
+    document.getElementById("last-updated").textContent =
+      "Live · last refreshed " + new Date().toLocaleString();
+    renderKpis();
+    renderRows();
+  } catch (e) {
+    showError(`<b>Could not load data.</b> ${e.message}. Check that your Sheet is published to web as CSV and the URL is correct. Click ⚙ to update.`);
+  }
+}
+
+// ============ CSV PARSER ============
+function parseCSV(text) {
+  // Robust CSV parser — handles quoted fields with commas and newlines
+  const rows = [];
+  let row = [], field = "", inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i], n = text[i+1];
+    if (inQuotes) {
+      if (c === '"' && n === '"') { field += '"'; i++; }
+      else if (c === '"') { inQuotes = false; }
+      else { field += c; }
+    } else {
+      if (c === '"') { inQuotes = true; }
+      else if (c === ',') { row.push(field); field = ""; }
+      else if (c === '\n') { row.push(field); rows.push(row); row = []; field = ""; }
+      else if (c === '\r') { /* ignore */ }
+      else { field += c; }
+    }
+  }
+  if (field || row.length) { row.push(field); rows.push(row); }
+  if (!rows.length) return [];
+  const headers = rows[0].map(h => h.trim());
+  return rows.slice(1).filter(r => r.some(v => v && v.trim())).map(r => {
+    const o = {};
+    headers.forEach((h, i) => { o[h] = (r[i] ?? "").trim(); });
+    if (o.value) o.value = parseInt(o.value, 10) || 0;
+    o.rolling = String(o.rolling).toLowerCase() === "true";
+    return o;
+  });
+}
+
+// ============ UTILS ============
+function daysUntil(d) {
+  if (!d || ["rolling","varies","annual cycle","verify"].includes(d) || /TBD/i.test(d) || /enrollment/i.test(d)) return null;
+  const dt = new Date(d + "T00:00:00");
+  if (isNaN(dt)) return null;
+  return Math.round((dt - TODAY) / 86400000);
+}
+function urgencyClass(days) {
+  if (days === null) return "urg-grey";
+  if (days < 7) return "urg-red";
+  if (days < 30) return "urg-amber";
+  return "urg-green";
+}
+function fmtMoney(n) {
+  if (!n) return "—";
+  if (n >= 1000000) return "$" + (n/1000000).toFixed(1) + "M";
+  if (n >= 1000) return "$" + Math.round(n/1000) + "K";
+  return "$" + n;
+}
+function fmtDeadline(o) {
+  const d = daysUntil(o.deadline);
+  if (d === null) return `<span class="urg urg-grey">${escapeHtml(o.deadline)}</span>`;
+  const cls = urgencyClass(d);
+  const lbl = d < 0 ? `${Math.abs(d)}d past` : `${d}d`;
+  return `<span class="urg ${cls}">${o.deadline}</span><div style="font-size:11px;color:#4A5C64">${lbl}${o.rolling ? " · rolling" : ""}</div>`;
+}
+function statusKey(s) { return (s||"").replace("-",""); }
+function escapeHtml(s) {
+  return (s||"").toString()
+    .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+    .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+}
+
+// ============ RENDER ============
+function renderKpis() {
+  const el = document.getElementById("kpis");
+  const direct = state.filter(o => o.lane === "direct");
+  const active = state.filter(o => o.status === "ACTIVE").length;
+  const blocked = state.filter(o => o.status === "BLOCKED").length;
+  const submitted = state.filter(o => o.status === "SUBMITTED").length;
+  const goPipe = state.filter(o => ["NEW","TRIAGE","ACTIVE","BLOCKED"].includes(o.status))
+                      .reduce((a,o) => a + (o.value||0), 0);
+  let urgent = "—";
+  const sortedDirect = direct
+    .map(o => ({ o, d: daysUntil(o.deadline) }))
+    .filter(x => x.d !== null && x.d >= 0)
+    .sort((a,b) => a.d - b.d);
+  if (sortedDirect.length) urgent = `${sortedDirect[0].d}d`;
+  el.innerHTML = `
+    <div class="kpi"><div class="label">Direct Response</div><div class="val">${direct.length}</div></div>
+    <div class="kpi"><div class="label">Active</div><div class="val">${active}</div></div>
+    <div class="kpi warn"><div class="label">Blocked</div><div class="val">${blocked}</div></div>
+    <div class="kpi"><div class="label">Submitted</div><div class="val">${submitted}</div></div>
+    <div class="kpi accent"><div class="label">Most urgent</div><div class="val">${urgent}</div></div>
+    <div class="kpi"><div class="label">$ in pipeline</div><div class="val">${fmtMoney(goPipe)}</div></div>
+  `;
+}
+
+function renderRows() {
+  const q = document.getElementById("search").value.toLowerCase();
+  const fs = document.getElementById("filter-status").value;
+  const ff = document.getElementById("filter-fit").value;
+
+  ["direct","partner","watch"].forEach(lane => {
+    const tbody = document.getElementById("rows-" + lane);
+    let list = state.filter(o => o.lane === lane);
+    if (q) list = list.filter(o =>
+      ((o.title||"")+(o.issuer||"")+(o.notes||"")+(o.why||"")).toLowerCase().includes(q));
+    if (fs) list = list.filter(o => o.status === fs);
+    if (ff) list = list.filter(o => o.fit === ff);
+
+    list.sort((a,b) => {
+      let av, bv;
+      if (sortKey === "deadline") {
+        av = daysUntil(a.deadline); bv = daysUntil(b.deadline);
+        av = av === null ? 99999 : av;
+        bv = bv === null ? 99999 : bv;
+      } else if (sortKey === "value") {
+        av = a.value||0; bv = b.value||0;
+      } else {
+        av = (a[sortKey]||"").toString().toLowerCase();
+        bv = (b[sortKey]||"").toString().toLowerCase();
+      }
+      return av < bv ? -sortDir : av > bv ? sortDir : 0;
+    });
+
+    document.getElementById("count-" + lane).textContent = list.length;
+
+    tbody.innerHTML = list.map(o => `
+      <tr class="summary" data-id="${escapeHtml(o.id)}">
+        <td>
+          <div class="title-cell">${escapeHtml(o.title)}</div>
+          <div class="issuer">${escapeHtml(o.issuer)}</div>
+        </td>
+        <td>${fmtDeadline(o)}</td>
+        <td>${fmtMoney(o.value)}</td>
+        <td><span class="fit-pill fit-${o.fit==='NO-GO'?'NOGO':o.fit}">${escapeHtml(o.fit)}</span></td>
+        <td><span class="status-pill s-${statusKey(o.status)}">${escapeHtml(o.status)}</span></td>
+      </tr>
+      <tr class="detail" data-id="${escapeHtml(o.id)}-d" style="display:none">
+        <td colspan="5">
+          <div class="grid">
+            <div>
+              <h4>Why it fits / next action</h4>
+              <p>${escapeHtml(o.why||"—")}</p>
+              <h4>Confidence</h4>
+              <p>${escapeHtml(o.confidence||"—")}</p>
+            </div>
+            <div>
+              <h4>Source</h4>
+              <p>${o.url ? `<a href="${escapeHtml(o.url)}" target="_blank" rel="noopener">${escapeHtml(o.url)}</a>` : "—"}</p>
+              <h4>Notes</h4>
+              <p>${escapeHtml(o.notes||"—").replace(/\n/g,"<br>")}</p>
+            </div>
+          </div>
+        </td>
+      </tr>
+    `).join("");
+  });
+
+  document.querySelectorAll("table.pipe thead th").forEach(th => {
+    const arrow = th.querySelector(".arrow");
+    if (arrow) arrow.remove();
+    if (th.dataset.k === sortKey) {
+      const a = document.createElement("span");
+      a.className = "arrow";
+      a.textContent = sortDir === 1 ? "▲" : "▼";
+      th.appendChild(a);
+    }
+  });
+}
+
+// ============ UI HANDLERS ============
+function showSetup(show) {
+  document.getElementById("setup-overlay").classList.toggle("hide", !show);
+  if (show) document.getElementById("setup-url").focus();
+}
+function showError(html) {
+  document.getElementById("error-area").innerHTML = html ? `<div class="error-banner">${html}</div>` : "";
+}
+function toast(msg) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.classList.add("show");
+  setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+document.getElementById("setup-save").addEventListener("click", () => {
+  const url = document.getElementById("setup-url").value.trim();
+  if (!url) return;
+  localStorage.setItem(STORAGE_URL, url);
+  // Derive sheet edit URL from CSV publish URL if possible
+  const m = url.match(/\/d\/e\/([^\/]+)\//);
+  if (m) {
+    // Published URL — no direct way to derive edit URL, ask user later
+  } else {
+    const m2 = url.match(/\/d\/([^\/]+)\//);
+    if (m2) localStorage.setItem(STORAGE_SHEET_URL, `https://docs.google.com/spreadsheets/d/${m2[1]}/edit`);
+  }
+  loadData();
+});
+
+document.getElementById("settings-btn").addEventListener("click", () => {
+  document.getElementById("setup-url").value = localStorage.getItem(STORAGE_URL) || "";
+  showSetup(true);
+});
+
+document.getElementById("refresh-btn").addEventListener("click", () => { loadData(); toast("Refreshed"); });
+
+document.getElementById("edit-sheet-btn").addEventListener("click", () => {
+  const editUrl = localStorage.getItem(STORAGE_SHEET_URL);
+  const csvUrl = localStorage.getItem(STORAGE_URL);
+  if (editUrl) { window.open(editUrl, "_blank"); return; }
+  // Try to derive from CSV URL
+  if (csvUrl) {
+    const m = csvUrl.match(/\/d\/([^\/]+)\//);
+    if (m && !csvUrl.includes("/d/e/")) {
+      window.open(`https://docs.google.com/spreadsheets/d/${m[1]}/edit`, "_blank");
+      return;
+    }
+  }
+  // Fallback: prompt user
+  const u = prompt("Paste your Google Sheet's edit URL (https://docs.google.com/spreadsheets/d/.../edit):");
+  if (u) { localStorage.setItem(STORAGE_SHEET_URL, u); window.open(u, "_blank"); }
+});
+
+document.addEventListener("click", e => {
+  const sumRow = e.target.closest("tr.summary");
+  if (sumRow) {
+    const id = sumRow.dataset.id;
+    const det = document.querySelector(`tr.detail[data-id="${id}-d"]`);
+    if (det) det.style.display = det.style.display === "none" ? "table-row" : "none";
+  }
+  const sortTh = e.target.closest("thead th");
+  if (sortTh && sortTh.dataset.k) {
+    if (sortKey === sortTh.dataset.k) sortDir *= -1;
+    else { sortKey = sortTh.dataset.k; sortDir = 1; }
+    renderRows();
+  }
+});
+document.getElementById("search").addEventListener("input", renderRows);
+document.getElementById("filter-status").addEventListener("change", renderRows);
+document.getElementById("filter-fit").addEventListener("change", renderRows);
+
+// ============ INIT ============
+loadData();
+</script>
+</body>
+</html>
